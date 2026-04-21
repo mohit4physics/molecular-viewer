@@ -81,6 +81,9 @@ button:hover {
 
   <button onclick="clearAll()">Clear</button>
 
+  <!-- ✅ ADDED BUTTON -->
+  <button onclick="downloadPNG()">Export PNG</button>
+
   <div id="status">Ready</div>
 
   <h4>History</h4>
@@ -122,7 +125,6 @@ function renderMol() {
 
   viewer.zoomTo();
 
-  // assign indices
   let model = viewer.getModel();
   atomList = model.selectedAtoms({});
   atomList.forEach((a, i) => a.idx = i + 1);
@@ -196,7 +198,6 @@ function setupClick() {
 
     selected.push(atom);
 
-    // highlight
     viewer.addSphere({
       center: atom,
       radius: 0.28,
@@ -204,7 +205,6 @@ function setupClick() {
       opacity: 0.6
     });
 
-    /* ===== DISTANCE ===== */
     if (mode === "distance" && selected.length === 2) {
 
       let [a, b] = selected;
@@ -229,11 +229,9 @@ function setupClick() {
       });
 
       addHistory(`${a.elem}${a.idx} - ${b.elem}${b.idx} = ${d.toFixed(3)} Å`);
-
       selected = [];
     }
 
-    /* ===== ANGLE ===== */
     if (mode === "angle" && selected.length === 3) {
 
       let [a, b, c] = selected;
@@ -247,7 +245,7 @@ function setupClick() {
       let m2 = Math.hypot(...v2);
 
       let cos = dot / (m1 * m2);
-      cos = Math.max(-1, Math.min(1, cos));   // FIX
+      cos = Math.max(-1, Math.min(1, cos));
 
       let ang = Math.acos(cos) * 180 / Math.PI;
 
@@ -259,11 +257,9 @@ function setupClick() {
       });
 
       addHistory(`${a.elem}${a.idx} - ${b.elem}${b.idx} - ${c.elem}${c.idx} = ${ang.toFixed(2)}°`);
-
       selected = [];
     }
 
-    /* ===== DIHEDRAL ===== */
     if (mode === "dihedral" && selected.length === 4) {
 
       let [a, b, c, d] = selected;
@@ -306,12 +302,38 @@ function setupClick() {
       });
 
       addHistory(`${a.elem}${a.idx}-${b.elem}${b.idx}-${c.elem}${c.idx}-${d.elem}${d.idx} = ${dih.toFixed(2)}°`);
-
       selected = [];
     }
 
     viewer.render();
   });
+}
+
+/* ---------- EXPORT PNG ---------- */
+function downloadPNG() {
+  let container = document.getElementById("viewer");
+
+  let oldW = container.style.width;
+  let oldH = container.style.height;
+
+  container.style.width = "2000px";
+  container.style.height = "1600px";
+
+  viewer.resize();
+  viewer.render();
+
+  let png = viewer.pngURI();
+
+  container.style.width = oldW;
+  container.style.height = oldH;
+
+  viewer.resize();
+  viewer.render();
+
+  let link = document.createElement("a");
+  link.href = png;
+  link.download = "molecule.png";
+  link.click();
 }
 </script>
 
