@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Molecular Geometry Tool</title>
+<script src="https://3Dmol.org/build/3Dmol-min.js"></script>
+
+<style>
+body {
+  margin: 0;
+  display: flex;
+  height: 100vh;
+  font-family: "Segoe UI", Arial;
+}
+
+/* viewer */
+#viewer {
+  flex: 3;
+  background: white;
+}
+
+/* panel */
+#panel {
+  flex: 1;
+  padding: 15px;
+  background: #f5f5f5;
+  border-left: 1px solid #ccc;
+}
+
+textarea {
+  width: 100%;
+  height: 110px;
+  font-family: monospace;
+}
+
+button {
+  width: 100%;
+  margin: 5px 0;
+  padding: 10px;
+  border: none;
+  background: #e0e0e0;
+  cursor: pointer;
+}
+
+button:hover {
+  background: #d0d0d0;
+}
+
+#status {
+  margin-top: 10px;
+  font-weight: bold;
+}
+
+#history {
+  margin-top: 10px;
+  height: 180px;
+  overflow-y: auto;
+  background: white;
+  border: 1px solid #ccc;
+  padding: 8px;
+  font-size: 13px;
+}
+</style>
+</head>
+
+<body>
+
+<div id="viewer"></div>
+
+<div id="panel">
+  <h3>Molecular Tool</h3>
+
+  <textarea id="xyzInput" placeholder="Paste XYZ here..."></textarea>
+
+  <button onclick="renderMol()">Render</button>
+  <button onclick="toggleLabels()">Toggle Labels</button>
+
+  <button onclick="setMode('distance')">Distance</button>
+  <button onclick="setMode('angle')">Angle</button>
+  <button onclick="setMode('dihedral')">Dihedral</button>
+
+  <button onclick="clearAll()">Clear</button>
+
+  <div id="status">Ready</div>
+
+  <h4>History</h4>
+  <div id="history"></div>
+</div>
+
+<script>
+let viewer = $3Dmol.createViewer("viewer", {
+  backgroundColor: "white",
+  antialias: true
+});
+
+let mode = null;
+let selected = [];
+let labelsOn = false;
+let atomList = [];
+
+/* ---------- XYZ FORMAT ---------- */
+function formatXYZ(txt) {
+  let lines = txt.trim().split("\n");
+  if (isNaN(lines[0])) {
+    return lines.length + "\nGenerated\n" + txt;
+  }
+  return txt;
+}
+
+/* ---------- RENDER ---------- */
+function renderMol() {
+  viewer.clear();
+
+  let xyz = formatXYZ(document.getElementById("xyzInput").value);
+
+  viewer.addModel(xyz, "xyz");
+
+  viewer.setStyle({}, {
+    stick: { radius: 0.15 },
+    sphere: { scale: 0.23 }
+  });
+
+  viewer.zoomTo();
+
+  // assign indices
+  let model = viewer.getModel();
+  atomList = model.selectedAtoms({});
+  atomList.forEach((a, i) => a.idx = i + 1);
+
+  viewer.render();
+
+  setupClick();
+
+  document.getElementById("status").innerText = "Molecule loaded";
+}
+
+/* ---------- LABELS ---------- */
+function toggleLabels() {
+  labelsOn = !labelsOn;
+  viewer.removeAllLabels();
+
+  if (labelsOn) {
+    atomList.forEach(a => {
+      viewer.addLabel(a.elem + a.idx, {
+        position: {
+          x: a.x + 0.35,
+          y: a.y + 0.35,
+          z: a.z + 0.35
+        },
+        fontSize: 16,
+        fontColor: "black",
+        backgroundColor: "rgba(255,255,255,0.85)",
+        borderThickness: 0,
+        inFront: true
+      });
+    });
+  }
+
+  viewer.render();
+}
+
+/* ---------- MODE ---------- */
+function setMode(m) {
+  mode = m;
+  selected = [];
+  viewer.removeAllShapes();
+
+  document.getElementById("status").innerText =
+    m === "distance" ? "Click 2 atoms" :
+    m === "angle" ? "Click 3 atoms" :
+    "Click 4 atoms";
+
+  viewer.render();
+}
+
+/* ---------- CLEAR ---------- */
+function clearAll() {
+  viewer.removeAllShapes();
+  viewer.removeAllLabels();
+  selected = [];
+  mode = null;
+  document.getElementById("history").innerHTML = "";
+  viewer.render();
+}
+
+/* ---------- HISTORY ---------- */
+function addHistory(text) {
+  document.getElementById("history").innerHTML += text + "<br>";
+}
+
+/* ---------- CLICK ---------- */
+function setupClick() {
+  viewer.setClickable({}, true, function(atom) {
+
+    if (!mode) return;
+
+    selected.push(atom);
+
+    // highlight
+    viewer.addSphere({
+      center: atom,
+      radius: 0.28,
+      color: "yellow",
+      opacity: 0.6
+    });
+
+    /* ===== DISTANCE ===== */
+    if (mode === "distance" && selected.length === 2) {
+
+      let [a, b] = selected;
+
+      let d = Math.sqrt(
+        (a.x - b.x) ** 2 +
+        (a.y - b.y) ** 2 +
+        (a.z - b.z) ** 2
+      );
+
+      viewer.addLine({ start: a, end: b, color: "black" });
+
+      viewer.addLabel(d.toFixed(2) + " Å", {
+        position: {
+          x: (a.x + b.x) / 2,
+          y: (a.y + b.y) / 2,
+          z: (a.z + b.z) / 2
+        },
+        backgroundColor: "white",
+        fontColor: "black",
+        inFront: true
+      });
+
+      addHistory(`${a.elem}${a.idx} - ${b.elem}${b.idx} = ${d.toFixed(3)} Å`);
+
+      selected = [];
+    }
+
+    /* ===== ANGLE ===== */
+    if (mode === "angle" && selected.length === 3) {
+
+      let [a, b, c] = selected;
+
+      let v1 = [a.x - b.x, a.y - b.y, a.z - b.z];
+      let v2 = [c.x - b.x, c.y - b.y, c.z - b.z];
+
+      let dot = v1[0]*v2[0] + v1[1]*v2[1] + v1[2]*v2[2];
+
+      let m1 = Math.hypot(...v1);
+      let m2 = Math.hypot(...v2);
+
+      let cos = dot / (m1 * m2);
+      cos = Math.max(-1, Math.min(1, cos));   // FIX
+
+      let ang = Math.acos(cos) * 180 / Math.PI;
+
+      viewer.addLabel(ang.toFixed(1) + "°", {
+        position: b,
+        backgroundColor: "white",
+        fontColor: "black",
+        inFront: true
+      });
+
+      addHistory(`${a.elem}${a.idx} - ${b.elem}${b.idx} - ${c.elem}${c.idx} = ${ang.toFixed(2)}°`);
+
+      selected = [];
+    }
+
+    /* ===== DIHEDRAL ===== */
+    if (mode === "dihedral" && selected.length === 4) {
+
+      let [a, b, c, d] = selected;
+
+      function cross(u, v) {
+        return [
+          u[1]*v[2] - u[2]*v[1],
+          u[2]*v[0] - u[0]*v[2],
+          u[0]*v[1] - u[1]*v[0]
+        ];
+      }
+
+      function dot(u, v) {
+        return u[0]*v[0] + u[1]*v[1] + u[2]*v[2];
+      }
+
+      let b1 = [b.x-a.x, b.y-a.y, b.z-a.z];
+      let b2 = [c.x-b.x, c.y-b.y, c.z-b.z];
+      let b3 = [d.x-c.x, d.y-c.y, d.z-c.z];
+
+      let n1 = cross(b1, b2);
+      let n2 = cross(b2, b3);
+
+      let m1 = cross(n1, b2);
+
+      let x = dot(n1, n2);
+      let y = dot(m1, n2) / Math.hypot(...b2);
+
+      let dih = Math.atan2(y, x) * 180 / Math.PI;
+
+      viewer.addLabel(dih.toFixed(1) + "°", {
+        position: {
+          x: (b.x + c.x)/2,
+          y: (b.y + c.y)/2,
+          z: (b.z + c.z)/2
+        },
+        backgroundColor: "white",
+        fontColor: "black",
+        inFront: true
+      });
+
+      addHistory(`${a.elem}${a.idx}-${b.elem}${b.idx}-${c.elem}${c.idx}-${d.elem}${d.idx} = ${dih.toFixed(2)}°`);
+
+      selected = [];
+    }
+
+    viewer.render();
+  });
+}
+</script>
+
+</body>
+</html>
